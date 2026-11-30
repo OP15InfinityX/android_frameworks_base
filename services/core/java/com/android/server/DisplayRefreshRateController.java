@@ -237,7 +237,7 @@ public final class DisplayRefreshRateController {
 
     public void initSystemExService(InfinitySystemExService service) {
         mSystemExService = service;
-        mSystemExService.publishBinderService(REFRESH_RATE_MANAGER_SERVICE, new RefreshRateManagerService());
+        mSystemExService.publishService(REFRESH_RATE_MANAGER_SERVICE, new RefreshRateManagerService());
     }
 
     public void onBootCompleted() {

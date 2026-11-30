@@ -22,6 +22,7 @@ import android.content.pm.PackageManagerInternal;
 import android.content.pm.LauncherApps;
 import android.content.pm.UserInfo;
 import android.os.Binder;
+import android.os.IBinder;
 import android.os.Handler;
 import android.os.PowerManager;
 import android.os.UserHandle;
@@ -91,6 +92,10 @@ public class InfinitySystemExService extends SystemService {
         mHandler = new Handler(mWorker.getLooper());
 
         DisplayRefreshRateController.getInstance().initSystemExService(this);
+    }
+
+    public void publishService(String name, IBinder service) {
+        publishBinderService(name, service);
     }
 
     @Override

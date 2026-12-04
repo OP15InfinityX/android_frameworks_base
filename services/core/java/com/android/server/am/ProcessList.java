@@ -2433,8 +2433,13 @@ public final class ProcessList extends ProcessListInternal
                     getUidTransitionPolicy().disallowAllUidTransitionsFrom(uid);
                 } else {
                     final IsolatedUidRange uidRange =
-                        mAppIsolatedUidRangeAllocator.getIsolatedUidRangeLocked(
+                        mAppIsolatedUidRangeAllocator.getOrCreateIsolatedUidRangeLocked(
                                 app.info.processName, app.getHostingRecord().getDefiningUid());
+                    if (uidRange == null) {
+                        Slog.w(TAG_PROCESSES, "Unable to allocate isolated UID range for app "
+                                + "zygote: " + app.info.processName);
+                        return null;
+                    }
                     // Create the app-zygote and provide it with the UID-range it's allowed
                     // to setresuid/setresgid to.
                     firstUid = UserHandle.getUid(userId, uidRange.mFirstUid);
@@ -2681,6 +2686,10 @@ public final class ProcessList extends ProcessListInternal
                         new String[]{PROC_START_SEQ_IDENT + app.getStartSeq()});
             } else if (hostingRecord.usesAppZygote()) {
                 final AppZygote appZygote = createAppZygoteForProcessIfNeeded(app);
+                if (appZygote == null) {
+                    throw new RuntimeException("Unable to create app zygote for "
+                            + app.processName);
+                }
 
                 if (Flags.useSafesetidUidPolicy2()
                         && UidTransitionPolicy.isEnabled()
@@ -3495,7 +3504,9 @@ public final class ProcessList extends ProcessListInternal
         if (hostingRecord == null || !hostingRecord.usesAppZygote()) {
             // Allocate an isolated UID from the global range
             return mGlobalIsolatedUids;
-        } else if (Flags.useSafesetidUidPolicy2() && UidTransitionPolicy.isEnabled()) {
+        } else if (Flags.useSafesetidUidPolicy2()
+                && UidTransitionPolicy.isEnabled()
+                && getUidTransitionPolicy() != null) {
             return mGlobalAppIsolatedUids;
         } else {
             return mAppIsolatedUidRangeAllocator.getOrCreateIsolatedUidRangeLocked(
@@ -5437,6 +5448,24 @@ public final class ProcessList extends ProcessListInternal
                     try {
                         final ApplicationInfo ai = applicationInfoByPackage.get(packageName);
                         if (ai != null) {
+                            final HostingRecord hostingRecord = app.getHostingRecord();
+                            final String definingPackageName = hostingRecord != null
+                                    ? hostingRecord.getDefiningPackageName() : null;
+                            if (app.isolated && definingPackageName != null
+                                    && packageName.equals(app.info.packageName)
+                                    && !packageName.equals(definingPackageName)) {
+                                // External services (android:externalService) run the defining
+                                // package's code (for a WebView renderer, the WebView provider)
+                                // under the binding app's package name and uid, so matching that
+                                // package name does not mean this process runs its code. Applying
+                                // the binding app's ApplicationInfo would load its APK into the
+                                // service's class loader and resources. Keep the current
+                                // ApplicationInfo here and in the service records below; overlay
+                                // changes apply after a restart. Still send the asset sequence
+                                // update that other processes of this package receive.
+                                targetProcesses.add(app.getWindowProcessController());
+                                return;
+                            }
                             if (ai.packageName.equals(app.info.packageName)) {
                                 app.info = ai;
                                 app.getWindowProcessController().updateApplicationInfo(ai);

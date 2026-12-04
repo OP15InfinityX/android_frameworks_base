@@ -347,10 +347,6 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     protected void setBackgroundTintColor(int color) {
         if (color != mCurrentBackgroundTint) {
             mCurrentBackgroundTint = color;
-            if (notificationBackgroundTintOptimization() && color == mNormalColor) {
-                // We don't need to tint a normal notification
-                color = 0;
-            }
             mBackgroundNormal.setTint(color);
         }
     }
@@ -671,6 +667,8 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
                 );
             }
         }
+
+        mBackgroundNormal.setClipBounds(getOutlineRect());
     }
 
     private boolean useNonLinearAnimation() {
@@ -804,6 +802,7 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
                 setContentAlpha(1.0f);
                 mAppearAnimationFraction = -1;
                 setOutlineRect(null);
+                mBackgroundNormal.setClipBounds(null);
             }
             invalidate();
         }

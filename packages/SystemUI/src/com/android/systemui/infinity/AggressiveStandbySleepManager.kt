@@ -18,6 +18,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
+import android.media.session.MediaSessionManager
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
@@ -44,6 +46,7 @@ class AggressiveStandbySleepManager @Inject constructor(
     private val downloadManager = context.getSystemService(DownloadManager::class.java)
     private val notificationManager = context.getSystemService(NotificationManager::class.java)
     private val audioManager = context.getSystemService(AudioManager::class.java)
+    private val mediaSessionManager = context.getSystemService(MediaSessionManager::class.java)
     private val telecomManager = context.getSystemService(TelecomManager::class.java)
     private val generation = AtomicLong()
     private val enforcementRunning = AtomicBoolean(false)
@@ -115,6 +118,7 @@ class AggressiveStandbySleepManager @Inject constructor(
         val processes = manager.runningAppProcesses.orEmpty()
         val protected = protectedPackages()
         val downloadingPackages = activeDownloadPackages()
+        val activeMediaPackages = activeMediaPackages()
         val packages: Set<String> = buildSet {
             processes.forEach { process ->
                 process.pkgList?.forEach { packageName ->
@@ -123,24 +127,14 @@ class AggressiveStandbySleepManager @Inject constructor(
             }
         }
         val userVisibleServicePackages = userVisibleForegroundServicePackages()
-        val audioActive = isAudioActive()
-        val mediaProtectedPackages = if (audioActive) {
-            setOf(
-                "com.google.android.gms",
-                "app.revanced.android.gms",
-            )
-        } else {
-            emptySet()
-        }
 
         packages.toSet().forEach { packageName ->
             if (!isCurrent(runGeneration)) return
             if (packageName in protected ||
-                packageName in mediaProtectedPackages ||
                 packageName.lowercase(Locale.ROOT).contains("clock") ||
                 packageName in userVisibleServicePackages ||
                 packageName in downloadingPackages ||
-                (audioActive && isActiveMediaApp(packageName, processes))
+                packageName in activeMediaPackages
             ) {
                 return@forEach
             }
@@ -157,24 +151,6 @@ class AggressiveStandbySleepManager @Inject constructor(
             audioManager?.mode == AudioManager.MODE_IN_COMMUNICATION ||
             audioManager?.mode == AudioManager.MODE_RINGTONE
 
-    private fun isAudioActive(): Boolean =
-        try { audioManager?.isMusicActive == true } catch (_: Exception) { false }
-
-    private fun isActiveMediaApp(
-        pkg: String,
-        processes: List<ActivityManager.RunningAppProcessInfo>,
-    ): Boolean {
-        for (process in processes) {
-            val pkgList = process.pkgList ?: continue
-            for (name in pkgList) {
-                if (name == pkg) {
-                    return process.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
-                }
-            }
-        }
-        return false
-    }
-
     private fun forceStop(manager: ActivityManager, packageName: String) {
         try {
             ActivityManager.getService().forceStopPackage(packageName, UserHandle.myUserId())
@@ -184,6 +160,36 @@ class AggressiveStandbySleepManager @Inject constructor(
             } catch (_: Exception) {
                 // The package may have exited between enumeration and enforcement.
             }
+        }
+    }
+
+    private fun activeMediaPackages(): Set<String> = buildSet {
+        try {
+            mediaSessionManager?.getActiveSessions(null)?.forEach { controller ->
+                if (controller.playbackState?.isActive == true) {
+                    controller.packageName?.let(::add)
+                }
+            }
+        } catch (_: Exception) {
+            // Media session access may be unavailable during user transitions.
+        }
+
+        try {
+            audioManager?.activePlaybackConfigurations?.forEach { config ->
+                if (config.playerState == AudioPlaybackConfiguration.PLAYER_STATE_STARTED) {
+                    val uid = config.clientUid
+                    if (UserHandle.isApp(uid)) {
+                        context.packageManager.getPackagesForUid(uid)?.forEach(::add)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Audio playback configurations may be unavailable.
+        }
+
+        if (isNotEmpty()) {
+            add("com.google.android.gms")
+            add("app.revanced.android.gms")
         }
     }
 

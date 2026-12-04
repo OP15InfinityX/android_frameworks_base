@@ -256,10 +256,10 @@ constructor(
         val lowQuality = recordDetailsParametersViewModel.lowQuality
         val longerDuration = recordDetailsParametersViewModel.longerDuration
         val hevc = recordDetailsParametersViewModel.hevc
-        when (target) {
-            is ScreenCaptureTarget.Fullscreen -> {
-                val shouldShowTaps = recordDetailsParametersViewModel.shouldShowTaps
-                screenRecordingServiceInteractor.startRecordingDelayed(
+        val parameters =
+            when (target) {
+                is ScreenCaptureTarget.Fullscreen -> {
+                    val shouldShowTaps = recordDetailsParametersViewModel.shouldShowTaps
                     ScreenRecordingParameters(
                         captureTarget = null,
                         displayId = target.displayId,
@@ -269,32 +269,30 @@ constructor(
                         longerDuration = longerDuration,
                         hevc = hevc,
                     )
-                )
-            }
-            is ScreenCaptureTarget.App -> {
-                val cookie = LaunchCookie("screen_record")
-                withContext(bgContext) {
-                    activityManager.startActivityFromRecents(
-                        target.taskId,
-                        ActivityOptions.makeBasic().apply {
-                            pendingIntentBackgroundActivityStartMode =
-                                MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
-                            setLaunchCookie(cookie)
-                        },
-                    )
                 }
-                val displayId: Int =
-                    if (target.displayId == Display.INVALID_DISPLAY) {
-                        withContext(bgContext) {
-                            val runningTasks = activityManager.getRunningTasks(false)
-                            runningTasks.find { it.taskId == target.taskId }?.displayId
-                                ?: Display.DEFAULT_DISPLAY
-                        }
-                    } else {
-                        target.displayId
+                is ScreenCaptureTarget.App -> {
+                    val cookie = LaunchCookie("screen_record")
+                    withContext(bgContext) {
+                        activityManager.startActivityFromRecents(
+                            target.taskId,
+                            ActivityOptions.makeBasic().apply {
+                                pendingIntentBackgroundActivityStartMode =
+                                    MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
+                                setLaunchCookie(cookie)
+                            },
+                        )
                     }
+                    val displayId: Int =
+                        if (target.displayId == Display.INVALID_DISPLAY) {
+                            withContext(bgContext) {
+                                val runningTasks = activityManager.getRunningTasks(false)
+                                runningTasks.find { it.taskId == target.taskId }?.displayId
+                                    ?: Display.DEFAULT_DISPLAY
+                            }
+                        } else {
+                            target.displayId
+                        }
 
-                screenRecordingServiceInteractor.startRecordingDelayed(
                     ScreenRecordingParameters(
                         captureTarget =
                             MediaProjectionCaptureTarget(
@@ -308,9 +306,14 @@ constructor(
                         longerDuration = longerDuration,
                         hevc = hevc,
                     )
-                )
+                }
+                else -> error("Unsupported target=$target")
             }
-            else -> error("Unsupported target=$target")
+
+        if (recordDetailsParametersViewModel.skipTimer) {
+            screenRecordingServiceInteractor.startRecording(parameters)
+        } else {
+            screenRecordingServiceInteractor.startRecordingDelayed(parameters)
         }
     }
 

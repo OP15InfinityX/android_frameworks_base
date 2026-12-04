@@ -369,7 +369,7 @@ constructor(
         closeUi()
 
         backgroundScope.launch {
-            screenRecordingServiceInteractor.startRecordingDelayed(
+            val parameters =
                 // TODO(b/437971334): Get options from the UI.
                 ScreenRecordingParameters(
                     captureTarget = recordingTarget,
@@ -380,7 +380,11 @@ constructor(
                     longerDuration = toolbarViewModel.recordParametersViewModel.longerDuration,
                     hevc = toolbarViewModel.recordParametersViewModel.hevc,
                 )
-            )
+            if (toolbarViewModel.recordParametersViewModel.skipTimer) {
+                screenRecordingServiceInteractor.startRecording(parameters)
+            } else {
+                screenRecordingServiceInteractor.startRecordingDelayed(parameters)
+            }
         }
     }
 

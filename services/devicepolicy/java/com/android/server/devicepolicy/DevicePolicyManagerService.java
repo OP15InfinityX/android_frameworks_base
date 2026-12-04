@@ -4702,7 +4702,7 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
     private PasswordMetrics getPasswordMinimumMetricsUnchecked(@UserIdInt int userId,
             boolean deviceWideOnly) {
         if (!mHasFeature) {
-            new PasswordMetrics(CREDENTIAL_TYPE_NONE);
+            return new PasswordMetrics(CREDENTIAL_TYPE_NONE);
         }
         Preconditions.checkArgumentNonnegative(userId, "Invalid userId");
         if (deviceWideOnly) {
@@ -12687,6 +12687,13 @@ public class DevicePolicyManagerService extends IDevicePolicyManager.Stub
         CallerIdentity caller = getCallerIdentity();
         Preconditions.checkCallAuthorization(canManageUsers(caller)
                 || hasCallingOrSelfPermission(permission.INTERACT_ACROSS_USERS));
+
+        synchronized (getLockObject()) {
+            if (mLogoutUserId == UserHandle.USER_NULL
+                    && !mInjector.userManagerIsHeadlessSystemUserMode()) {
+                setLogoutUserIdLocked(UserHandle.USER_SYSTEM);
+            }
+        }
 
         int currentUserId = getCurrentForegroundUserId();
         if (VERBOSE_LOG) {

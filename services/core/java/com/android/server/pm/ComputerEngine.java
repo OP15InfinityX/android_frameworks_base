@@ -1753,6 +1753,11 @@ public class ComputerEngine implements Computer {
                 MicrogUtils.applyFakeSignature(packageInfo, fakeSignature, flags);
             }
 
+            if (MindPilotSignatureCompat.isTarget(packageInfo, flags)) {
+                MindPilotSignatureCompat.applyIfNeeded(
+                        packageInfo, flags, getPackagesForUid(callingUid));
+            }
+
             if ("android".equals(p.getPackageName())) {
                 try {
                     String[] callingPackages = getPackagesForUid(callingUid);

@@ -3770,11 +3770,15 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
 
     void updateShouldShowSystemDecorations() {
         final boolean shouldShow = mDisplay.canHostTasks();
-        if (allowContentModeSwitch() &&
-                (shouldShow != mWmService.mDisplayWindowSettings
-                        .shouldShowSystemDecorsLocked(this))) {
-            mWmService.mDisplayWindowSettings
-                    .setShouldShowSystemDecorsInternalLocked(this, shouldShow);
+        if (allowContentModeSwitch()) {
+            if (shouldShow != mWmService.mDisplayWindowSettings
+                    .shouldShowSystemDecorsLocked(this)) {
+                mWmService.mDisplayWindowSettings
+                        .setShouldShowSystemDecorsInternalLocked(this, shouldShow);
+            }
+            // DisplayPolicy was created before the new display's content mode was applied.
+            // Keep its navigation/taskbar capability in sync before notifying SystemUI.
+            mDisplayPolicy.updateHasNavigationBarIfNeeded();
         }
     }
 

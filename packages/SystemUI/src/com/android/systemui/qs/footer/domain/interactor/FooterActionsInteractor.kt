@@ -16,6 +16,7 @@
 
 package com.android.systemui.qs.footer.domain.interactor
 
+import android.app.ActivityOptions
 import android.app.admin.DevicePolicyEventLogger
 import android.app.admin.DevicePolicyManager
 import android.content.Context
@@ -23,6 +24,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.UserHandle
 import android.provider.Settings
+import android.view.Display
 import com.android.internal.jank.InteractionJankMonitor
 import com.android.internal.logging.MetricsLogger
 import com.android.internal.logging.UiEventLogger
@@ -34,6 +36,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.globalactions.GlobalActionsDialogLite
 import com.android.systemui.globalactions.shared.model.GlobalActionsEvent
+import com.android.systemui.plugins.ActivityStartOptions
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.qs.FgsManagerController
 import com.android.systemui.qs.QSSecurityFooterUtils
@@ -184,13 +187,29 @@ constructor(
         }
 
         metricsLogger.action(MetricsProto.MetricsEvent.ACTION_QS_EXPANDED_SETTINGS_LAUNCH)
-        activityStarter.startActivity(
-            Intent(Settings.ACTION_SETTINGS),
-            true /* dismissShade */,
-            expandable.activityTransitionController(
-                InteractionJankMonitor.CUJ_SHADE_APP_LAUNCH_FROM_SETTINGS_BUTTON
-            ),
+        startSettingsActivity(Intent(Settings.ACTION_SETTINGS), expandable)
+    }
+
+    private fun startSettingsActivity(intent: Intent, expandable: Expandable) {
+        val controller = expandable.activityTransitionController(
+            InteractionJankMonitor.CUJ_SHADE_APP_LAUNCH_FROM_SETTINGS_BUTTON
         )
+        val displayId = controller?.transitionContainer?.display?.displayId ?: context.displayId
+        if (displayId != Display.DEFAULT_DISPLAY) {
+            // Caller-display hints alone may reuse a Settings task on the handset.
+            activityStarter.startActivityDismissingKeyguard(
+                ActivityStartOptions(
+                    intent = intent,
+                    dismissShade = true,
+                    animationController = controller,
+                    activityOptions = ActivityOptions.makeBasic().apply {
+                        launchDisplayId = displayId
+                    },
+                )
+            )
+        } else {
+            activityStarter.startActivity(intent, true /* dismissShade */, controller)
+        }
     }
 
     override fun showCustomSettings(expandable: Expandable) {
@@ -205,13 +224,7 @@ constructor(
         val intent = Intent()
         intent.setClassName("com.android.settings",
                 "com.android.settings.Settings\$InfinitySuiteActivity")
-        activityStarter.startActivity(
-            intent,
-            true /* dismissShade */,
-            expandable.activityTransitionController(
-                InteractionJankMonitor.CUJ_SHADE_APP_LAUNCH_FROM_SETTINGS_BUTTON
-            ),
-        )
+        startSettingsActivity(intent, expandable)
         return
     }
 

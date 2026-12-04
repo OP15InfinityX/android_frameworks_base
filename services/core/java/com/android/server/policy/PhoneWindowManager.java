@@ -1659,8 +1659,35 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             }
         }
 
-        goToSleep(eventTime, PowerManager.GO_TO_SLEEP_REASON_POWER_BUTTON, flags);
+        if (shouldKeepExternalDesktopAwake()) {
+            if (!mPowerManager.isInteractive(Display.DEFAULT_DISPLAY)) {
+                mRequestedOrSleepingDefaultDisplay = false;
+                mPowerManager.wakeUp(eventTime, PowerManager.WAKE_REASON_POWER_BUTTON,
+                        "android.policy:POWER", Display.DEFAULT_DISPLAY);
+                return false;
+            }
+            mRequestedOrSleepingDefaultDisplay = true;
+            mPowerManager.goToSleep(Display.DEFAULT_DISPLAY, eventTime,
+                    PowerManager.GO_TO_SLEEP_REASON_POWER_BUTTON, flags);
+        } else {
+            goToSleep(eventTime, PowerManager.GO_TO_SLEEP_REASON_POWER_BUTTON, flags);
+        }
         return true;
+    }
+
+    private boolean shouldKeepExternalDesktopAwake() {
+        // Only continue an already unlocked desktop session. Never bypass keyguard
+        // for a newly attached display or an occluding activity on the lock screen.
+        if (mKeyguardDelegate == null || mKeyguardDelegate.isShowing()) {
+            return false;
+        }
+        for (Display display : mDisplayManager.getDisplays()) {
+            if (display.getType() == Display.TYPE_EXTERNAL && display.canHostTasks()
+                    && mPowerManager.isInteractive(display.getDisplayId())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void goToSleep(long eventTime, int reason, int flags) {
